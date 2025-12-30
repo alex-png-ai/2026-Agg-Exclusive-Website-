@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0a0a0a" />
+  <title>WILD FREEDOM 2026 // VAULT PROTOCOL</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Noto+Sans+TC:wght@300;400;500;700;900&display=swap" rel="stylesheet">
+
+  <style>
+    /* ============================================================
+       核心樣式 (System Core)
+    ============================================================ */
+    :root{
+      --bg:#0a0a0a; --text:#e5e7eb; --red:#dc2626; --muted:#8b949e;
+      --glow: rgba(220,38,38,.22);
+      --ease: cubic-bezier(0.16, 1, 0.3, 1);
+      --vibrant-bg: linear-gradient(135deg, #ff9a9e 0%, #fecfef 99%, #feada6 100%);
+    }
+
+    *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;}
+    html,body{height:100%;background:var(--bg);color:var(--text);overflow:hidden}
+    body{font-family:"Noto Sans TC", sans-serif;}
+
+    /* 背景層 */
+    .stage{position:relative; width:100%; height:100%; isolation:isolate; background: var(--bg); transition: background 1s var(--ease);}
+    .stage[data-phase="REWARD"] { background: var(--vibrant-bg); }
+
+    .bg-a{position:absolute; inset:0; z-index:0; background: radial-gradient(circle at 50% 30%, #1a0505 0%, #000000 80%);}
+    
+    /* 氛圍光 */
+    .bg-b{position:absolute; inset:0; z-index:1; background: radial-gradient(700px 500px at 50% 60%, rgba(220,38,38,.00), transparent 70%); transition: 1s; opacity:.9;}
+    .stage[data-phase="COUNTDOWN"] .bg-b{animation: heartbeat-bg 1.5s infinite;}
+    .stage[data-phase="FIREWORKS"] .bg-b{opacity:1; background: radial-gradient(900px 700px at 50% 60%, rgba(220,38,38,.2), transparent 70%);}
+    .stage[data-phase="REWARD"] .bg-b { opacity: 0; }
+
+    canvas{position:absolute; inset:0; width:100%; height:100%; pointer-events:none;}
+    #embersCanvas{z-index:2; opacity:0.6; mix-blend-mode: screen;}
+    #fireworksCanvas{z-index:10; opacity:0; transition: opacity 1s;}
+
+    /* 角色層 (Character Layer) */
+    .character-overlay {
+      position: absolute; inset: 0; pointer-events: none; z-index: 4;
+      display: flex; flex-direction: column; justify-content: center; align-items: center;
+      opacity: 0; transition: opacity 1s;
+    }
+    /* 只有在煙火階段才顯示 */
+    .stage[data-phase="FIREWORKS"] .character-overlay { opacity: 1; }
+    
+    .char-container { 
+      display: flex; gap: 10px; align-items: flex-end; justify-content: center; 
+      margin-bottom: 30px; /* 將圖片稍微往上推 */
+    }
+    
+    .char-img { 
+      max-height: 35vh; /* 控制圖片高度不要蓋住整個螢幕 */
+      width: auto; 
+      filter: drop-shadow(0 0 15px rgba(220,38,38,0.6)); /* 紅色發光效果 */
+      transform: translateY(50px); opacity: 0; transition: all 1s ease 0.5s; 
+    }
+    
+    .stage[data-phase="FIREWORKS"] .char-img { opacity: 1; transform: translateY(0); }
+    
+    .fireworks-subtitle {
+      font-size: clamp(16px, 4vw, 24px); font-weight: bold; color: #fff; 
+      text-shadow: 0 0 10px var(--red);
+      background: rgba(0,0,0,0.7); padding: 12px 24px; border-radius: 50px; border: 1px solid var(--red);
+      opacity: 0; transform: translateY(20px); transition: all 1s ease 2s; text-align: center;
+      max-width: 90%;
+    }
+    .stage[data-phase="FIREWORKS"] .fireworks-subtitle { opacity: 1; transform: translateY(0); }
+
+    /* UI 層 */
+    .ui{position:relative; z-index:5; width:100%; height:100%; display:flex; align-items:center; justify-content:center; padding:20px;}
+    .phase{position:absolute; width:100%; max-width:500px; opacity:0; transform:translateY(20px); transition:0.5s; pointer-events:none;}
+    .phase.active{opacity:1; transform:translateY(0); pointer-events:auto;}
+
+    /* 面板樣式 */
+    .panel{
+      background: rgba(15, 15, 15, 0.85); border: 1px solid rgba(220,38,38,0.4);
+      padding: 30px; box-shadow: 0 0 40px var(--glow); backdrop-filter: blur(10px);
+    }
+    .stage[data-phase="REWARD"] .panel { background: rgba(255,255,255,0.9); border: 1px solid #fff; color: #333; }
+    .stage[data-phase="REWARD"] .subtitle { color: #666; }
+    .stage[data-phase="REWARD"] .digit { border-color: #ccc; background: #eee; color: #333; }
+
+    .title{font-family:"Bebas Neue"; font-size:32px; margin-bottom:10px; letter-spacing: 2px;}
+    .subtitle{color:var(--muted); font-size:14px; margin-bottom:20px;}
+    
+    .countdown-time{
+      font-family:"Bebas Neue"; font-size: clamp(60px, 15vw, 100px); 
+      text-shadow: 0 0 20px var(--red); text-align:center; margin: 20px 0;
+      animation: heartbeat 1s infinite;
+    }
+    @keyframes heartbeat { 0%,100%{transform:scale(1);} 50%{transform:scale(1.02); text-shadow:0 0 35px var(--red);} }
+    @keyframes heartbeat-bg { 0%,100%{opacity:0.8;} 50%{opacity:1;} }
+
+    .btn{
+      background: rgba(220,38,38,0.15); border: 1px solid var(--red); color: #fff;
+      padding: 15px; width: 100%; font-weight: bold; cursor: pointer; margin-top: 15px;
+      transition: 0.2s; letter-spacing: 1px;
+    }
+    .btn:hover{background: var(--red); box-shadow: 0 0 20px var(--red);}
+    .stage[data-phase="REWARD"] .btn { background: #ff7e5f; border: none; }
+
+    .digit{width:50px; height:60px; background:rgba(0,0,0,0.5); border:1px solid var(--red); color:var(--red); font-size:30px; text-align:center; font-family:"Bebas Neue";}
+    
+    .reward-grid { display: grid; gap: 10px; }
+    .reward { padding: 15px; border: 1px solid rgba(255,255,255,0.2); cursor: pointer; background: rgba(255,255,255,0.5); border-radius: 8px;}
+    .reward:hover { background: #fff; transform: scale(1.02); }
+
+    .hidden { display: none; }
+  </style>
+</head>
+
+<body>
+  <div class="stage" id="stage" data-phase="COUNTDOWN">
+    <div class="bg-a"></div>
+    <div class="bg-b"></div>
+    <canvas id="embersCanvas"></canvas>
+    <canvas id="fireworksCanvas"></canvas>
+
+    <div class="character-overlay">
+      <div class="char-container">
+        <img src="509355461_1094706706043258_4275446309665386017_n-removebg-preview.jpg" class="char-img" alt="焚石矢">
+        
+        <img src="IMG_0791-removebg-preview.png" class="char-img" alt="我們">
+      </div>
+      <div class="fireworks-subtitle">
+        [ 2025 辛苦了一整年，最後一段路我來陪你走 ]
+      </div>
+    </div>
+    <div class="ui">
+      <section class="phase active" id="phase-countdown">
+        <div class="panel" style="text-align:center;">
+          <div class="title">SYSTEM LOCKED</div>
+          <div class="subtitle">2025 終止程序啟動中...</div>
+          <div class="countdown-time" id="countdownText">00:00:00</div>
+          <div style="font-size:12px; opacity:0.6; letter-spacing:2px;">NO ESCAPE // WAIT FOR SIGNAL</div>
+        </div>
+      </section>
+
+      <section class="phase" id="phase-fireworks"></section>
+
+      <section class="phase" id="phase-vault">
+        <div class="panel">
+          <div class="title">ACCESS VAULT</div>
+          <div class="subtitle">輸入 4 位不重複數字解鎖回憶</div>
+          <div style="display:flex; gap:10px; justify-content:center;">
+            <input class="digit" type="tel" maxlength="1" id="d0">
+            <input class="digit" type="tel" maxlength="1" id="d1">
+            <input class="digit" type="tel" maxlength="1" id="d2">
+            <input class="digit" type="tel" maxlength="1" id="d3">
+          </div>
+          <button class="btn" id="btn-try">VERIFY</button>
+          <div style="margin-top:15px; display:flex; justify-content:space-between; font-size:14px;">
+            <span id="resultText" style="color:var(--red)">等待輸入...</span>
+            <span>剩餘次數: <b id="attemptText">7</b></span>
+          </div>
+        </div>
+      </section>
+
+      <section class="phase" id="phase-puzzle">
+        <div class="panel">
+          <div class="title">SECURITY CHECK</div>
+          <div class="subtitle">驗證身份以獲取提示</div>
+          <img id="puzzleImg" src="" style="width:100%; max-height:200px; object-fit:cover; margin-bottom:10px; border:1px solid var(--red);">
+          <p id="puzzleQ" style="margin-bottom:10px; font-weight:bold;"></p>
+          <input type="text" id="puzzleInput" placeholder="輸入答案" style="width:100%; padding:10px; background:#333; color:#fff; border:1px solid #555;">
+          <button class="btn" id="btn-puzzle">提交答案</button>
+        </div>
+      </section>
+
+      <section class="phase" id="phase-reward">
+        <div class="panel">
+          <div class="title" style="color:#333">MISSION COMPLETE</div>
+          <div class="subtitle">請選擇妳的 2026 初始補給</div>
+          <div class="reward-grid" id="rewardGrid"></div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <script>
+    /* ------------------------------------------------
+       設定與資料
+    ------------------------------------------------ */
+    const CONFIG = {
+      TEST_MODE: true,  // ★ 上線前記得改成 false
+      TARGET_DATE: '2026-01-01T00:00:00+08:00',
+      FIREWORKS_MS: 12000 // 煙火持續時間，讓照片展示久一點
+    };
+
+    const DATA = {
+      // ★ 這裡的謎題圖片也記得要換成你的照片網址
+      puzzles: [
+        { img: "https://via.placeholder.com/400x200/333/fff?text=First+Date", q: "我們第一次約會去哪？", a: "淡水" },
+        { img: "https://via.placeholder.com/400x200/333/fff?text=Fav+Color", q: "我最喜歡的顏色？", a: "紅色" },
+        { img: "https://via.placeholder.com/400x200/333/fff?text=Birthday", q: "妳的生日是？(4碼)", a: "0101" }
+      ],
+      rewards: [
+        { name: "一日絕對命令權", desc: "無條件執行妳的一個指令" },
+        { name: "豪華大餐", desc: "地點時間妳決定，我買單" },
+        { name: "神秘小禮物", desc: "現在保密，見面給妳" }
+      ]
+    };
+
+    /* ------------------------------------------------
+       系統核心 (修正順序版)
+    ------------------------------------------------ */
+    const stage = document.getElementById("stage");
+    const countdownText = document.getElementById("countdownText");
+    
+    // 1. 倒數計時器
+    function startCountdown(){
+      const target = CONFIG.TEST_MODE ? Date.now() + 5000 : new Date(CONFIG.TARGET_DATE).getTime();
+      
+      const timer = setInterval(() => {
+        const diff = target - Date.now();
+        if(diff <= 0){
+          clearInterval(timer);
+          countdownText.textContent = "00:00:00";
+          startFireworks();
+        } else {
+          const h = Math.floor(diff/3600000);
+          const m = Math.floor((diff%3600000)/60000);
+          const s = Math.floor((diff%60000)/1000);
+          countdownText.textContent = `${pad(h)}:${pad(m)}:${pad(s)}`;
+        }
+      }, 50);
+    }
+    function pad(n){ return n<10 ? '0'+n : n; }
+
+    // 2. 煙火系統
+    const fwCanvas = document.getElementById("fireworksCanvas");
+    const fwCtx = fwCanvas.getContext("2d");
+    let fwW = window.innerWidth, fwH = window.innerHeight;
+    fwCanvas.width = fwW; fwCanvas.height = fwH;
+
+    function startFireworks(){
+      switchPhase("phase-fireworks");
+      document.getElementById("fireworksCanvas").style.opacity = 1;
+      
+      let particles = [];
+      const colors = ['#ff0000', '#ffffff', '#ffaa00', '#ff0055'];
+      
+      const loop = setInterval(() => {
+        for(let i=0; i<5; i++){
+          particles.push({
+            x: Math.random() * fwW,
+            y: Math.random() * fwH * 0.5,
+            vx: (Math.random()-0.5)*10,
+            vy: (Math.random()-0.5)*10,
+            color: colors[Math.floor(Math.random()*colors.length)],
+            life: 1.0
+          });
+        }
+      }, 300);
+
+      function animate(){
+        if(stage.dataset.phase !== "FIREWORKS") return;
+        fwCtx.clearRect(0,0,fwW,fwH);
+        particles.forEach((p, i) => {
+          p.x += p.vx; p.y += p.vy; p.vy += 0.1; p.life -= 0.02;
+          fwCtx.globalAlpha = p.life;
+          fwCtx.fillStyle = p.color;
+          fwCtx.beginPath(); fwCtx.arc(p.x, p.y, 2, 0, Math.PI*2); fwCtx.fill();
+          if(p.life <= 0) particles.splice(i, 1);
+        });
+        requestAnimationFrame(animate);
+      }
+      animate();
+
+      setTimeout(() => {
+        clearInterval(loop);
+        document.getElementById("fireworksCanvas").style.opacity = 0;
+        switchPhase("phase-vault");
+        initVault();
+      }, CONFIG.FIREWORKS_MS);
+    }
+
+    // 3. 金庫與解謎邏輯
+    const dInputs = [0,1,2,3].map(i => document.getElementById("d"+i));
+    let secret = [], attempts = 0, puzzleIdx = 0, isFreeTry = true;
+
+    function initVault(){
+      let pool = [0,1,2,3,4,5,6,7,8,9];
+      secret = [];
+      for(let i=0; i<4; i++){
+        let idx = Math.floor(Math.random()*pool.length);
+        secret.push(pool[idx]);
+        pool.splice(idx, 1);
+      }
+      console.log("Secret:", secret);
+      
+      dInputs.forEach((inp, i) => {
+        inp.value = "";
+        inp.addEventListener("input", (e) => {
+          e.target.value = e.target.value.replace(/[^0-9]/g, '');
+          if(e.target.value && i < 3) dInputs[i+1].focus();
+        });
+      });
+      document.getElementById("attemptText").textContent = CONFIG.MAX_ATTEMPTS;
+    }
+
+    document.getElementById("btn-try").addEventListener("click", () => {
+      const vals = dInputs.map(d => parseInt(d.value));
+      if(vals.some(isNaN) || new Set(vals).size !== 4){
+        alert("請輸入 4 個不重複數字"); return;
+      }
+      
+      let A=0, B=0;
+      vals.forEach((v, i) => {
+        if(v === secret[i]) A++;
+        else if(secret.includes(v)) B++;
+      });
+
+      document.getElementById("resultText").textContent = `${vals.join('')} => ${A}A${B}B`;
+
+      if(A === 4){
+        alert("解鎖成功！");
+        loadRewards();
+        switchPhase("phase-reward");
+      } else {
+        if(isFreeTry){
+          isFreeTry = false;
+          alert("第一次嘗試失敗！接下來必須解開謎題才能獲得提示。");
+        } else {
+          switchPhase("phase-puzzle");
+          loadPuzzle();
+        }
+      }
+    });
+
+    // 4. 解謎功能
+    function loadPuzzle(){
+      const p = DATA.puzzles[puzzleIdx % DATA.puzzles.length];
+      document.getElementById("puzzleImg").src = p.img;
+      document.getElementById("puzzleQ").textContent = `Hint ${attempts+1}: ${p.q}`;
+      document.getElementById("puzzleInput").value = "";
+    }
+
+    document.getElementById("btn-puzzle").addEventListener("click", () => {
+      const ans = document.getElementById("puzzleInput").value;
+      const correct = DATA.puzzles[puzzleIdx % DATA.puzzles.length].a;
+      
+      if(ans === correct){
+        alert(`答對了！提示：第 ${attempts+1} 個數字是 ${secret[attempts]}`);
+        puzzleIdx++;
+        attempts++;
+        document.getElementById("attemptText").textContent = CONFIG.MAX_ATTEMPTS - attempts;
+        switchPhase("phase-vault");
+        if(attempts >= CONFIG.MAX_ATTEMPTS){
+            alert("次數耗盡... 自動開啟手動授權模式");
+            loadRewards();
+            switchPhase("phase-reward");
+        }
+      } else {
+        alert("答案錯誤，再試一次！");
+      }
+    });
+
+    // 5. 禮物頁面
+    function loadRewards(){
+      const grid = document.getElementById("rewardGrid");
+      grid.innerHTML = DATA.rewards.map(r => `
+        <div class="reward" onclick="alert('已選擇：${r.name}！')">
+          <div style="font-weight:bold; color:#333; font-size:18px;">${r.name}</div>
+          <div style="font-size:14px; color:#666;">${r.desc}</div>
+        </div>
+      `).join('');
+    }
+
+    function switchPhase(id){
+      document.querySelectorAll(".phase").forEach(p => p.classList.remove("active"));
+      document.getElementById(id).classList.add("active");
+      if(id === "phase-reward") stage.dataset.phase = "REWARD";
+      else if(id === "phase-fireworks") stage.dataset.phase = "FIREWORKS";
+      else stage.dataset.phase = "";
+    }
+
+    /* 灰燼背景 */
+    const eCanvas = document.getElementById("embersCanvas");
+    const eCtx = eCanvas.getContext("2d");
+    eCanvas.width = window.innerWidth; eCanvas.height = window.innerHeight;
+    let embers = Array.from({length:50}, () => ({
+      x: Math.random()*eCanvas.width, y: Math.random()*eCanvas.height,
+      s: Math.random()*2, v: Math.random()*0.5+0.1
+    }));
+
+    function animateEmbers(){
+      eCtx.clearRect(0,0,eCanvas.width,eCanvas.height);
+      eCtx.fillStyle = "#dc2626";
+      embers.forEach(e => {
+        e.y -= e.v; if(e.y < 0) e.y = eCanvas.height;
+        eCtx.globalAlpha = Math.random()*0.5+0.3;
+        eCtx.beginPath(); eCtx.arc(e.x, e.y, e.s, 0, Math.PI*2); eCtx.fill();
+      });
+      requestAnimationFrame(animateEmbers);
+    }
+
+    animateEmbers();
+    startCountdown();
+
+  </script>
+</body>
+</html>
